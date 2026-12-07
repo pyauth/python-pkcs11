@@ -10,10 +10,14 @@ The following environment variables will influence the behaviour of test cases:
 
 """
 
+import ctypes
 import os
 import shutil
+import subprocess
+import tempfile
 import unittest
 from functools import wraps
+from pathlib import Path
 from warnings import warn
 
 import pkcs11
@@ -73,6 +77,31 @@ class TestCase(unittest.TestCase):
             self.session.close()
 
         super().tearDown()
+
+
+def load_test_module(test, name):
+    """
+    Compile ``tests/<name>.c`` into a PKCS#11 module and load it for one test.
+
+    Returns the module opened with :mod:`ctypes`, for its test hooks, and the
+    :class:`pkcs11.lib` wrapping it. Skips the test without a POSIX C compiler.
+    """
+    cc = shutil.which("cc")
+    if os.name != "posix" or cc is None:
+        test.skipTest("PKCS#11 test module requires a POSIX C compiler")
+    tmp = tempfile.TemporaryDirectory()
+    test.addCleanup(tmp.cleanup)
+    source = Path(__file__).with_name(f"{name}.c")
+    path = str(Path(tmp.name) / f"{name}.so")
+    headers = source.parents[1] / "extern"
+    subprocess.run(
+        [cc, "-std=c11", "-shared", "-fPIC", "-I", str(headers), str(source), "-o", path],
+        check=True,
+    )
+    vendor = ctypes.CDLL(path)
+    lib = pkcs11.lib(path)
+    test.addCleanup(pkcs11.unload, path)
+    return vendor, lib
 
 
 def requires(*mechanisms):

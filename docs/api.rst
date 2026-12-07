@@ -20,6 +20,18 @@ Classes
 
         :param str so: Path to the PKCS#11 library to initialise.
         
+        .. method:: get_slot(slot_id)
+
+            Returns the slot with the given ID without enumerating other slots.
+            The slot does not need to contain a token.
+
+            :param int slot_id: PKCS#11 slot identifier, not a list index.
+            :rtype: Slot
+            :raises TypeError: If the ID does not support integer indexing.
+            :raises OverflowError: If the ID is outside the platform's unsigned slot ID range.
+            :raises pkcs11.exceptions.SlotIDInvalid: If the library does not recognise the ID.
+            :raises pkcs11.exceptions.PKCS11Error: If the library has been unloaded.
+
         .. method:: get_slots(token_present=False)
 
             Returns a list of PKCS#11 device slots known to this library.
@@ -28,6 +40,7 @@ Classes
                 slots with a token present.
 
             :rtype: list(Slot)
+            :raises pkcs11.exceptions.PKCS11Error: If the library has been unloaded.
 
         .. method:: get_tokens(token_label=None, token_serial=None, token_flags=None, slot_flags=None, mechanisms=None)
 
@@ -69,6 +82,7 @@ Classes
             :param blocking: If true, the thread will block.
 
             :rtype: Slot
+            :raises pkcs11.exceptions.PKCS11Error: If the library has been unloaded.
 
         .. method:: reinitialize()
 

@@ -11,6 +11,7 @@ library loaded.
 from __future__ import (absolute_import, unicode_literals,
                         print_function, division)
 
+import operator
 from threading import RLock
 
 from cpython.mem cimport PyMem_Malloc, PyMem_Free
@@ -2206,12 +2207,37 @@ cdef class lib(HasFuncList):
             so=self.so)
 
 
+    cdef _check_loaded(self):
+        if self.funclist == NULL:
+            raise PKCS11Error(f"Library {self.so} has been unloaded")
+
+    cpdef Slot get_slot(self, slot_id):
+        """Get a slot by ID without enumerating other slots."""
+
+        cdef CK_SLOT_ID native_slot_id = operator.index(slot_id)
+        cdef CK_SLOT_INFO info
+        cdef CK_RV retval
+
+        self._check_loaded()
+
+        with nogil:
+            retval = self.funclist.C_GetSlotInfo(native_slot_id, &info)
+        assertRV(retval)
+
+        cdef Slot slot = Slot.make(self.funclist, native_slot_id, info, self._cryptoki_version)
+        slot.funclist30 = self.funclist30
+        slot.funclist32 = self.funclist32
+        return slot
+
+
     def get_slots(self, token_present=False):
         """Get all slots."""
 
         cdef CK_BBOOL present = token_present
         cdef CK_ULONG count
         cdef CK_RV retval
+
+        self._check_loaded()
 
         with nogil:
             retval = self.funclist.C_GetSlotList(present, NULL, &count)
@@ -2226,22 +2252,7 @@ cdef class lib(HasFuncList):
             retval = self.funclist.C_GetSlotList(present, &slot_list[0], &count)
         assertRV(retval)
 
-        cdef CK_SLOT_ID slot_id
-        cdef CK_SLOT_INFO info
-
-        slots = []
-
-        for slot_id in slot_list:
-            with nogil:
-                retval = self.funclist.C_GetSlotInfo(slot_id, &info)
-            assertRV(retval)
-
-            slot = Slot.make(self.funclist, slot_id, info, self._cryptoki_version)
-            slot.funclist30 = self.funclist30
-            slot.funclist32 = self.funclist32
-            slots.append(slot)
-
-        return slots
+        return [self.get_slot(slot_id) for slot_id in slot_list]
 
 
     def get_tokens(self,
@@ -2302,6 +2313,8 @@ cdef class lib(HasFuncList):
         cdef CK_FLAGS flag = 0
         cdef CK_RV retval
 
+        self._check_loaded()
+
         if not blocking:
             flag |= CKF_DONT_BLOCK
 
@@ -2309,17 +2322,7 @@ cdef class lib(HasFuncList):
             retval = self.funclist.C_WaitForSlotEvent(flag, &slot_id, NULL)
         assertRV(retval)
 
-        cdef CK_SLOT_INFO info
-
-        with nogil:
-            retval = self.funclist.C_GetSlotInfo(slot_id, &info)
-        assertRV(retval)
-
-        slotDescription = info.slotDescription[:sizeof(info.slotDescription)]
-        manufacturerID = info.manufacturerID[:sizeof(info.manufacturerID)]
-
-        return Slot(self, slot_id, slotDescription, manufacturerID,
-                 info.hardwareVersion, info.firmwareVersion, info.flags)
+        return self.get_slot(slot_id)
 
     def unload(self):
         self._finalize()
