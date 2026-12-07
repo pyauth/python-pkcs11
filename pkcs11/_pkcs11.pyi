@@ -1,7 +1,7 @@
 """Type stubs for the _pkcs11 Cython extension module."""
 
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, SupportsIndex
 
 from pkcs11.types import Slot, Token
 
@@ -22,6 +22,7 @@ class lib:
     def finalize(self) -> None: ...
     def reinitialize(self) -> None: ...
     def unload(self) -> None: ...
+    def get_slot(self, slot_id: SupportsIndex) -> Slot: ...
     def get_slots(self, token_present: bool = False) -> list[Slot]: ...
     def get_tokens(
         self,
